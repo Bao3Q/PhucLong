@@ -29,9 +29,4 @@ export class CreateProductDto {
   @IsString()
   @IsOptional()
   tag?: string;
-
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  stock?: number;
 }

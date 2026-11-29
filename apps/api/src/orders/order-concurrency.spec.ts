@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { OrdersRepository } from './orders.repository';
 import { OrdersService } from './orders.service';
 import { ProductsService } from '../products/products.service';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrderSize } from './dto/create-order.dto';
 import { OrderStatus } from './entities/order.entity';
@@ -47,8 +48,7 @@ describe('Order state và tồn kho (regression)', () => {
     );
   });
 
-  it('hủy đồng thời 10 lần chỉ hoàn stock đúng một lần', async () => {
-    products.setStockForTest('1', 3);
+  it('hủy đồng thời 10 lần chỉ một lần thành công', async () => {
     const order = await orders.createOrder(customer, { items: [item] });
     const results = await Promise.allSettled(
       Array.from({ length: 10 }, () =>
@@ -56,36 +56,27 @@ describe('Order state và tồn kho (regression)', () => {
       ),
     );
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(3);
-  });
-
-  it('rollback một reservation thất bại không hỏng reservation song song khác', async () => {
-    products.setStockForTest('1', 3);
-    let rejectSave!: (error: Error) => void;
-    const pendingSave = new Promise<void>((_, reject) => {
-      rejectSave = reject;
-    });
-    const failed = products.withStockReservation(
-      [{ productId: '1', qty: 1 }],
-      () => pendingSave,
+    expect((await orders.findOne(order.id, customer)).status).toBe(
+      OrderStatus.CANCELLED,
     );
-    const assertion = expect(failed).rejects.toThrow('storage failure');
-    // Đơn của u2 xếp sau trong hàng đợi, vẫn tạo thành công với stock đúng.
-    const successful = orders.createOrder(other, { items: [item] });
-    rejectSave(new Error('storage failure'));
-    await assertion;
-    await successful;
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(2);
-    expect(await orders.findMyOrders(other.id)).toHaveLength(1);
   });
 
-  it('nhánh Prisma: version cũ bị chặn bằng ConflictException, không tạo đơn', async () => {
+  it('nhánh Prisma: thiếu nguyên liệu → 400 ngay khi tạo đơn (không đợi đến thanh toán)', async () => {
     const tx = {
       product: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({ id: '1', name: 'Cà Phê', price: 45000, stock: 3, version: 7 }),
-        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn().mockResolvedValue({ id: '1', name: 'Cà Phê', price: 45000 }),
+      },
+      cup: { findMany: jest.fn().mockResolvedValue([{ size: 'S', quantity: 10 }]) },
+      recipeItem: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            productId: '1',
+            size: 'S',
+            ingredientId: 1,
+            amount: new Prisma.Decimal(15),
+            ingredient: { name: 'Cà phê', quantity: new Prisma.Decimal(0) },
+          },
+        ]),
       },
       order: { create: jest.fn() },
     };
@@ -96,33 +87,20 @@ describe('Order state và tồn kho (regression)', () => {
     orders = new OrdersService(repo, products, prisma as unknown as PrismaService);
     await expect(
       orders.createOrder(customer, { items: [item] }),
-    ).rejects.toThrow(ConflictException);
-    expect(tx.product.updateMany).toHaveBeenCalledWith({
-      where: { id: '1', version: 7, stock: { gte: 1 } },
-      data: { stock: { decrement: 1 }, version: { increment: 1 } },
-    });
+    ).rejects.toThrow('Cà phê');
     expect(tx.order.create).not.toHaveBeenCalled();
   });
 
-  it('nhánh Prisma: thiếu hàng → 400 ngay khi tạo đơn (không đợi đến thanh toán)', async () => {
+  it('từ chối tạo đơn khi các món cần nhiều ly cùng size hơn kho còn lại', async () => {
     const tx = {
-      product: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({ id: '1', name: 'Cà Phê', price: 45000, stock: 0, version: 0 }),
-        updateMany: jest.fn(),
-      },
+      cup: { findMany: jest.fn().mockResolvedValue([{ size: 'S', quantity: 1 }]) },
+      recipeItem: { findMany: jest.fn().mockResolvedValue([]) },
       order: { create: jest.fn() },
     };
-    const prisma = {
-      $transaction: async (operation: (client: typeof tx) => Promise<unknown>) =>
-        operation(tx),
-    };
+    const prisma = { $transaction: (operation: (client: typeof tx) => Promise<unknown>) => operation(tx) };
     orders = new OrdersService(repo, products, prisma as unknown as PrismaService);
-    await expect(
-      orders.createOrder(customer, { items: [item] }),
-    ).rejects.toThrow(BadRequestException);
-    expect(tx.product.updateMany).not.toHaveBeenCalled();
+    await expect(orders.createOrder(customer, { items: [item, { ...item, productId: '2' }] }))
+      .rejects.toThrow('Không đủ ly size S');
     expect(tx.order.create).not.toHaveBeenCalled();
   });
 });

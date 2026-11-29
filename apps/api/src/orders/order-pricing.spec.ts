@@ -32,22 +32,20 @@ describe('Server pricing (không bao giờ tin giá do client gửi)', () => {
   });
 
   it.each([['Topping lạ'], ['Shot Espresso thêm', 'Shot Espresso thêm']])(
-    'chặn topping lạ/trùng và không trừ stock: %j',
+    'chặn topping lạ/trùng và không tạo đơn: %j',
     async (...toppings) => {
-      const products = new ProductsService();
-      const service = new OrdersService(new OrdersRepository(), products);
+      const service = new OrdersService(new OrdersRepository(), new ProductsService());
       await expect(
         service.createOrder(customer, {
           items: [{ ...input, toppings: [...toppings] }],
         }),
       ).rejects.toThrow(BadRequestException);
-      expect((await products.findOneFromStorage('1'))?.stock).toBe(50);
+      expect(await service.findMyOrders(customer.id)).toHaveLength(0);
     },
   );
 
   it('qty sai (0, âm, lẻ) → 400', async () => {
-    const products = new ProductsService();
-    const service = new OrdersService(new OrdersRepository(), products);
+    const service = new OrdersService(new OrdersRepository(), new ProductsService());
     for (const qty of [0, -1, 1.5]) {
       await expect(
         service.createOrder(customer, {
@@ -55,6 +53,6 @@ describe('Server pricing (không bao giờ tin giá do client gửi)', () => {
         }),
       ).rejects.toThrow(BadRequestException);
     }
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(50);
+    expect(await service.findMyOrders(customer.id)).toHaveLength(0);
   });
 });

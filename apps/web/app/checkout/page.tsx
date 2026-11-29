@@ -16,7 +16,7 @@ import {
   type VoucherValidation,
   type LoyaltyPoints,
 } from '@/lib/api';
-import { cartTotal, toOrderItems, useCart } from '@/lib/cart';
+import { cartCount, cartTotal, remainingProductQuantity, toOrderItems, useCart } from '@/lib/cart';
 import { formatVnd } from '@/lib/orders';
 import { getToken } from '@/lib/auth';
 import { useVoucherRedemption } from '@/lib/useVoucherRedemption';
@@ -34,9 +34,11 @@ const PAYMENT_METHODS: {
   { id: 'card', title: 'Thẻ ngân hàng', hint: 'Visa / Mastercard / Napas', icon: '💳', iconBg: 'bg-blue-600' },
 ];
 
+const quantityButtonClass = 'size-9 rounded-lg border border-stone-200 font-bold text-[#006A32] hover:bg-green-50 disabled:opacity-50';
+
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, setCart } = useCart();
+  const { cart, isCartReady, setCart } = useCart();
   const isLoggedIn = useIsLoggedIn();
   const usedVoucherCodes = useVoucherRedemption();
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('sepay');
@@ -55,6 +57,12 @@ export default function CheckoutPage() {
   const voucherRequest = useRef(0);
   const [loyalty, setLoyalty] = useState<ApiResult<LoyaltyPoints> | null>(null);
   const [pointsInput, setPointsInput] = useState('0');
+
+  useEffect(() => {
+    if (isCartReady && cart.length === 0 && !isSubmitting && !errorMessage) {
+      router.replace('/');
+    }
+  }, [isCartReady, cart.length, isSubmitting, errorMessage, router]);
 
   // Giỏ đổi thì bỏ cả voucher đã áp và kết quả kiểm tra đang chờ.
   useEffect(() => {
@@ -154,7 +162,20 @@ export default function CheckoutPage() {
   );
 
   const handleRemoveItem = (index: number) => {
+    setErrorMessage(null);
     setCart((current) => current.filter((_, i) => i !== index));
+  };
+
+  const handleQuantityChange = (index: number, change: -1 | 1) => {
+    setErrorMessage(null);
+    setCart((current) => current.flatMap((item, i) => {
+      if (i !== index) return [item];
+      if (change === 1 && remainingProductQuantity(current, item.product, item.size) === 0) return [item];
+      const quantity = item.quantity + change;
+      if (quantity === 0) return [];
+      const unitPrice = item.totalPrice / item.quantity;
+      return [{ ...item, quantity, totalPrice: unitPrice * quantity }];
+    }));
   };
 
   function goToLogin() {
@@ -251,7 +272,7 @@ export default function CheckoutPage() {
               <h2 className="text-xl font-bold text-gray-800">Đang xử lý thanh toán…</h2>
               <p className="text-xs text-gray-500">Vui lòng đợi trong giây lát, đừng tắt trang này.</p>
             </div>
-          ) : (
+          ) : isCartReady && (
             <div className="bg-white p-12 rounded-3xl border border-gray-100 shadow-sm text-center space-y-4">
               <div className="text-5xl">🛒</div>
               <h2 className="text-xl font-bold text-gray-800">Giỏ hàng của bạn chưa có món nào</h2>
@@ -270,27 +291,52 @@ export default function CheckoutPage() {
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-6">
               <div className="flex justify-between items-center border-b pb-4">
                 <h2 className="text-lg font-bold">Đơn hàng của bạn</h2>
-                <span className="text-xs bg-gray-100 px-2.5 py-1 rounded-full font-semibold">{cart.length} món</span>
+                <span className="text-xs bg-gray-100 px-2.5 py-1 rounded-full font-semibold">{cartCount(cart)} món</span>
               </div>
 
               <div className="space-y-4 max-h-[400px] overflow-y-auto pr-1">
                 {cart.map((item, index) => (
-                  <div key={item.id} className="flex items-center space-x-4 border-b border-gray-50 pb-4">
-                    <img src={item.product.image} alt={item.product.name} className="w-16 h-16 rounded-2xl object-cover bg-gray-100" />
-                    <div className="flex-1">
+                  <div key={item.id} className="flex flex-wrap items-start gap-3 border-b border-gray-50 pb-4">
+                    <img src={item.product.image} alt={item.product.name} className="size-16 shrink-0 rounded-2xl object-cover bg-gray-100" />
+                    <div className="min-w-0 flex-1 basis-28">
                       <h4 className="font-bold text-sm">{item.product.name}</h4>
                       <p className="text-xs text-gray-400">
-                        Size {item.size} {(item.toppings ?? []).map((topping) => `+ ${topping.name}`).join(' ')} - x{item.quantity}
+                        Size {item.size} {(item.toppings ?? []).map((topping) => `+ ${topping.name}`).join(' ')}
                       </p>
                       {item.note && <p className="text-[11px] text-amber-600 italic">Ghi chú: {item.note}</p>}
-                      <button
-                        onClick={() => handleRemoveItem(index)}
-                        className="text-[11px] text-red-500 underline mt-1 hover:text-red-700"
-                      >
-                        Xóa món
-                      </button>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Giảm số lượng ${item.product.name}, size ${item.size}`}
+                            onClick={() => handleQuantityChange(index, -1)}
+                            disabled={isSubmitting}
+                            className={quantityButtonClass}
+                          >
+                            −
+                          </button>
+                          <span aria-live="polite" className="min-w-5 text-center text-sm font-semibold tabular-nums">{item.quantity}</span>
+                          <button
+                            type="button"
+                            aria-label={`Tăng số lượng ${item.product.name}, size ${item.size}`}
+                            onClick={() => handleQuantityChange(index, 1)}
+                            disabled={isSubmitting || remainingProductQuantity(cart, item.product, item.size) === 0}
+                            className={quantityButtonClass}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(index)}
+                          disabled={isSubmitting}
+                          className="min-h-9 text-xs text-red-700 underline hover:text-red-800 disabled:opacity-50"
+                        >
+                          Xóa món
+                        </button>
+                      </div>
                     </div>
-                    <span className="font-bold text-sm text-[#006A32]">{item.totalPrice.toLocaleString('vi-VN')}₫</span>
+                    <span className="ml-auto shrink-0 font-bold text-sm text-[#006A32]">{formatVnd(item.totalPrice)}</span>
                   </div>
                 ))}
               </div>

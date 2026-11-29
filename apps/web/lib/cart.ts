@@ -48,6 +48,7 @@ export function cartItemId(
 
 type CartState = {
   cart: CartItem[];
+  isCartReady: boolean;
   setCart: Dispatch<SetStateAction<CartItem[]>>;
 };
 
@@ -55,6 +56,7 @@ type CartState = {
 const createCartStore = () =>
   createStore<CartState>()((set) => ({
     cart: [],
+    isCartReady: false,
     setCart: (next) =>
       set((state) => ({
         cart: typeof next === 'function' ? next(state.cart) : next,
@@ -113,7 +115,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Không thể tải giỏ hàng đã lưu:', error);
     }
-    store.getState().setCart(restored);
+    store.setState({ cart: restored, isCartReady: true });
     // Subscribe SAU khi restore để lần setCart([]) đầu không xóa nhầm dữ liệu đã lưu.
     return store.subscribe(({ cart }) => {
       try {
@@ -141,6 +143,18 @@ export const cartCount = (cart: CartItem[]) =>
 
 export const cartTotal = (cart: CartItem[]) =>
   cart.reduce((sum, item) => sum + item.totalPrice, 0);
+
+export function remainingProductQuantity(cart: CartItem[], product: Product, size: CartItem['size']): number {
+  let productLimit = product.availability?.cupsUpToFive ?? Infinity;
+  const available = product.availability;
+  let sizeLimit = available?.bySize[size] ?? Infinity;
+  for (const item of cart) {
+    if (item.product.id !== product.id) continue;
+    productLimit -= item.quantity;
+    if (item.size === size) sizeLimit -= item.quantity;
+  }
+  return Math.max(0, Math.min(productLimit, sizeLimit));
+}
 
 /** Giỏ → danh sách dòng gửi lên POST /orders (không gửi giá — server tự tính). */
 export const toOrderItems = (cart: CartItem[]): CreateOrderItem[] =>

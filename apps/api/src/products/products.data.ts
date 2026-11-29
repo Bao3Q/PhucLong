@@ -1,3 +1,5 @@
+import type { ProductAvailability } from '../inventory/inventory-availability';
+
 export interface ProductOption {
   id: number;
   name: string;
@@ -16,7 +18,7 @@ export interface Product {
   description: string;
   image: string;
   tag?: string | null;
-  stock: number;
+  availability?: ProductAvailability;
   sizes: ProductOption[];
   toppings: ProductOption[];
 }
@@ -54,7 +56,6 @@ export const SEED_PRODUCTS: Product[] = [
     description: 'Espresso rang đậm phủ lớp bọt sữa nóng mịn mượt chuẩn phong cách Ý.',
     image: 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?w=500&auto=format&fit=crop&q=60',
     tag: 'BÁN CHẠY',
-    stock: 50,
     sizes: DEFAULT_SIZES,
     toppings: DEFAULT_TOPPINGS,
   },
@@ -66,7 +67,6 @@ export const SEED_PRODUCTS: Product[] = [
     description: 'Nhiều sữa, ít cà phê — ngọt béo nhẹ nhàng, đậm chất Sài Gòn xưa.',
     image: 'https://lypham.vn/wp-content/uploads/2024/09/cach-lam-bac-xiu-da.jpg?w=500&auto=format&fit=crop&q=60',
     tag: null,
-    stock: 40,
     sizes: DEFAULT_SIZES,
     toppings: DEFAULT_TOPPINGS,
   },
@@ -78,7 +78,6 @@ export const SEED_PRODUCTS: Product[] = [
     description: 'Hạt Robusta đậm đà rang mộc hòa quyện cùng sữa đặc truyền thống.',
     image: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?w=500&auto=format&fit=crop&q=60',
     tag: null,
-    stock: 30,
     sizes: DEFAULT_SIZES,
     toppings: DEFAULT_TOPPINGS,
   },
@@ -90,7 +89,6 @@ export const SEED_PRODUCTS: Product[] = [
     description: 'Robusta rang mộc pha phin truyền thống, đậm đà thuần khiết.',
     image: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTVqi4ea6-SWob0t9eE6zuOSGIf6-ciRZHjw4Bm2BZ-3l8uVsOG9VAXaMk&s=10',
     tag: null,
-    stock: 25,
     sizes: DEFAULT_SIZES,
     toppings: DEFAULT_TOPPINGS,
   },

@@ -22,7 +22,6 @@ describe('Auth + phân quyền (e2e)', () => {
     category: 'Trà Trái Cây',
     basePrice: 39000,
     image: 'https://example.com/tra-dao.jpg',
-    stock: 15,
   };
 
   beforeAll(async () => {
@@ -149,7 +148,7 @@ describe('Auth + phân quyền (e2e)', () => {
         .send(newProduct)
         .expect(201);
       createdId = res.body.id;
-      expect(res.body).toMatchObject({ name: 'Trà Đào Test', basePrice: 39000, stock: 15 });
+      expect(res.body).toMatchObject({ name: 'Trà Đào Test', basePrice: 39000 });
       expect(res.body.sizes).toEqual([
         { id: 1, name: 'Size S', price: 0 },
         { id: 2, name: 'Size M (+5k)', price: 5000 },

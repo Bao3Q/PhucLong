@@ -3,14 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import ProductModal from '@/components/ProductModal';
 import SiteHeader from '@/components/SiteHeader';
-import { fetchProducts } from '@/lib/api';
-import { addToCart, useCart } from '@/lib/cart';
-import { Product, CartItem } from '@/app/types';
+import { fetchProducts, type Product } from '@/lib/api';
 
 const categories = ['Tất cả', 'Cà Phê'];
 
 export default function Home() {
-  const { setCart } = useCart();
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>('Tất cả');
@@ -34,11 +31,6 @@ export default function Home() {
   useEffect(() => {
     void loadProducts(activeCategory);
   }, [activeCategory]);
-
-  /** Thêm vào giỏ (gộp món trùng) — đã có SiteHeader hiện số lượng nên ở lại menu. */
-  const handleAddToCart = (newItem: CartItem) => {
-    setCart((current) => addToCart(current, newItem));
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FDFBF7] via-[#F8F4EC] to-[#F2EFEA] text-stone-800 font-sans antialiased relative">
@@ -140,57 +132,73 @@ export default function Home() {
             {/* DANH SÁCH MÓN KHI CÓ DỮ LIỆU */}
             {!loading && !error && products.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {products.map((item) => (
-                  <div
-                    key={item.id}
-                    onClick={() => setSelectedProduct(item)}
-                    className="bg-white/90 backdrop-blur-sm rounded-3xl p-4 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 border border-stone-200/80 cursor-pointer flex flex-col justify-between group"
-                  >
-                    <div>
-                      <div className="relative h-44 w-full rounded-2xl overflow-hidden bg-stone-100">
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="w-full h-full object-cover transition duration-500 group-hover:scale-105"
-                        />
-                        {item.tag && (
-                          <span className={`absolute top-3 left-3 px-2.5 py-1 text-[10px] font-black text-white rounded-lg shadow-sm ${
-                            item.tag === 'BÁN CHẠY' ? 'bg-amber-600' : 'bg-blue-600'
-                          }`}>
-                            {item.tag}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-4 space-y-1.5">
-                        <h4 className="font-extrabold text-base text-stone-900 group-hover:text-[#006A32] transition-colors line-clamp-1">{item.name}</h4>
-                        <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">{item.description}</p>
-                      </div>
-                    </div>
-
-                    <div className="pt-4 mt-3 border-t border-stone-100 flex justify-between items-center">
+                {products.map((item) => {
+                  const remaining = item.availability?.cupsUpToFive;
+                  const soldOut = remaining !== undefined && remaining <= 0;
+                  const lowStock = remaining !== undefined && remaining > 0 && remaining < 5;
+                  return (
+                    <article
+                      key={item.id}
+                      onClick={soldOut ? undefined : () => setSelectedProduct(item)}
+                      className={`rounded-3xl p-4 shadow-sm transition-all duration-300 border border-stone-200/80 flex flex-col justify-between ${
+                        soldOut ? 'bg-stone-100 text-stone-600' : 'group bg-white/90 hover:shadow-xl hover:-translate-y-1 cursor-pointer'
+                      }`}
+                    >
                       <div>
-                        <span className="text-[11px] text-stone-400 block font-medium">Giá từ</span>
-                        <span className="font-black text-[#006A32] text-lg">{item.basePrice.toLocaleString('vi-VN')}₫</span>
+                        <div className="relative h-44 w-full rounded-2xl overflow-hidden bg-stone-100">
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className={`w-full h-full object-cover transition duration-500 ${soldOut ? 'grayscale opacity-70' : 'group-hover:scale-105'}`}
+                          />
+                          {(soldOut || lowStock || item.tag) && (
+                            <span id={`product-status-${item.id}`} className={`absolute top-3 left-3 px-2.5 py-1 text-xs font-bold rounded-lg shadow-sm ${
+                              soldOut ? 'bg-stone-700 text-white'
+                                : lowStock ? 'bg-amber-100 text-amber-950'
+                                : item.tag === 'BÁN CHẠY' ? 'bg-amber-700 text-white' : 'bg-blue-700 text-white'
+                            }`}>
+                              {soldOut ? 'Hết hàng' : lowStock ? `Chỉ còn ${remaining} ly` : item.tag}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-4 space-y-1.5">
+                          <h4 className={`font-extrabold text-base transition-colors line-clamp-1 ${soldOut ? 'text-stone-600' : 'text-stone-900 group-hover:text-[#006A32]'}`}>{item.name}</h4>
+                          <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">{item.description}</p>
+                        </div>
                       </div>
-                      <button className="w-9 h-9 rounded-full bg-[#006A32]/10 text-[#006A32] font-bold text-base flex items-center justify-center group-hover:bg-[#006A32] group-hover:text-white transition-colors">
-                        +
-                      </button>
-                    </div>
-                  </div>
-                ))}
+
+                      <div className="pt-4 mt-3 border-t border-stone-100 flex justify-between items-center">
+                        <div>
+                          <span className="text-[11px] text-stone-400 block font-medium">Giá từ</span>
+                          <span className={`font-black text-lg ${soldOut ? 'text-stone-600' : 'text-[#006A32]'}`}>{item.basePrice.toLocaleString('vi-VN')}₫</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Chọn ${item.name}`}
+                          aria-describedby={soldOut || lowStock ? `product-status-${item.id}` : undefined}
+                          disabled={soldOut}
+                          className="size-9 rounded-full bg-[#006A32]/10 text-[#006A32] font-bold text-base flex items-center justify-center group-hover:bg-[#006A32] group-hover:text-white disabled:bg-stone-200 disabled:text-stone-500 disabled:cursor-not-allowed transition-colors"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>
         </main>
       </div>
 
-      <ProductModal
-        isOpen={!!selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        product={selectedProduct}
-        onAddToCart={handleAddToCart}
-      />
+      {selectedProduct && (
+        <ProductModal
+          key={selectedProduct.id}
+          onClose={() => setSelectedProduct(null)}
+          product={selectedProduct}
+        />
+      )}
     </div>
   );
 }

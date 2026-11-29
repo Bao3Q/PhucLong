@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
@@ -15,29 +14,21 @@ import {
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { productAvailability, readInventory } from '../inventory/inventory-availability';
 
-/** Dạng rút gọn dùng để tính giá / trừ tồn kho (cả DB lẫn in-memory đều trả được). */
-export interface ProductStockView {
+/** Dạng rút gọn dùng để tính giá (cả DB lẫn in-memory đều trả được). */
+export interface ProductPriceView {
   id: string;
   name: string;
   price: number;
-  stock: number;
-}
-
-export interface StockRequest {
-  productId: string;
-  qty: number;
 }
 
 @Injectable()
 export class ProductsService implements OnModuleInit {
-  /** Hàng đợi tuần tự hóa các thao tác tồn kho trên nhánh in-memory. */
-  private stockQueue: Promise<void> = Promise.resolve();
-
   /**
    * Nhánh in-memory (dùng khi không có PrismaService — unit test).
-   * Copy sâu seed: mỗi instance có object riêng, stock mutate ở một instance
-   * không lọt sang instance khác (các element của SEED_PRODUCTS được bảo vệ).
+   * Copy sâu seed: mỗi instance có object riêng, không lọt sang instance khác
+   * (các element của SEED_PRODUCTS được bảo vệ).
    */
   private products: Product[] = SEED_PRODUCTS.map((p) => ({
     ...p,
@@ -49,7 +40,7 @@ export class ProductsService implements OnModuleInit {
     @Optional() @Inject(PrismaService) private readonly prisma?: PrismaService | null,
   ) {}
 
-  /** Seed 4 sản phẩm mẫu vào DB lúc khởi động (không đụng stock khi đã có). */
+  /** Seed 4 sản phẩm mẫu vào DB lúc khởi động (chỉ cập nhật thông tin hiển thị). */
   async onModuleInit(): Promise<void> {
     if (!this.prisma) return;
 
@@ -64,7 +55,6 @@ export class ProductsService implements OnModuleInit {
           description: product.description,
           tag: product.tag ?? null,
           category: product.category,
-          stock: product.stock,
         },
         update: {
           name: product.name,
@@ -87,7 +77,6 @@ export class ProductsService implements OnModuleInit {
     description?: string | null;
     tag?: string | null;
     category?: string | null;
-    stock: number;
   }): Product {
     return {
       id: row.id,
@@ -97,7 +86,6 @@ export class ProductsService implements OnModuleInit {
       description: row.description ?? '',
       image: row.imageUrl,
       tag: row.tag ?? null,
-      stock: row.stock,
       sizes: DEFAULT_SIZES.map((s) => ({ ...s })),
       toppings: DEFAULT_TOPPINGS.map((t) => ({ ...t })),
     };
@@ -105,25 +93,22 @@ export class ProductsService implements OnModuleInit {
 
   // Xem danh sách sản phẩm (lọc theo category nếu có).
   async findAll(category?: string): Promise<Product[]> {
-    if (this.prisma) {
-      const rows = await this.prisma.product.findMany({
+    const products = this.prisma
+      ? (await this.prisma.product.findMany({
         orderBy: { id: 'asc' },
-      });
-      const products = rows.map((row) => this.toApiProduct(row));
-      if (category && category !== 'Tất cả') {
-        return products.filter(
-          (p) => p.category.toLowerCase() === category.toLowerCase(),
-        );
-      }
-      return products;
-    }
-
-    if (category && category !== 'Tất cả') {
-      return this.products.filter(
-        (p) => p.category.toLowerCase() === category.toLowerCase(),
-      );
-    }
-    return this.products.map((p) => ({ ...p, sizes: [...p.sizes], toppings: [...p.toppings] }));
+      })).map((row) => this.toApiProduct(row))
+      : this.products;
+    const filtered = category && category !== 'Tất cả'
+      ? products.filter((p) => p.category.toLowerCase() === category.toLowerCase())
+      : products;
+    if (filtered.length === 0) return [];
+    const inventory = this.prisma
+      ? await readInventory(this.prisma, filtered.map(({ id }) => id))
+      : undefined;
+    return filtered.map((p) => ({
+      ...p, sizes: [...p.sizes], toppings: [...p.toppings],
+      availability: productAvailability(p.id, inventory),
+    }));
   }
 
   // Xem chi tiết sản phẩm.
@@ -133,26 +118,31 @@ export class ProductsService implements OnModuleInit {
       if (!row) {
         throw new NotFoundException(`Sản phẩm với ID ${id} không tồn tại`);
       }
-      return this.toApiProduct(row);
+      const product = this.toApiProduct(row);
+      const inventory = await readInventory(this.prisma, [id]);
+      return { ...product, availability: productAvailability(product.id, inventory) };
     }
     const product = this.products.find((p) => p.id === id);
     if (!product) {
       throw new NotFoundException(`Sản phẩm với ID ${id} không tồn tại`);
     }
-    return { ...product, sizes: [...product.sizes], toppings: [...product.toppings] };
+    return {
+      ...product, sizes: [...product.sizes], toppings: [...product.toppings],
+      availability: productAvailability(product.id),
+    };
   }
 
-  /** Tra sản phẩm để tính giá / kiểm tra tồn kho — không throw, trả undefined nếu thiếu. */
-  async findOneFromStorage(id: string): Promise<ProductStockView | undefined> {
+  /** Tra sản phẩm để tính giá — không throw, trả undefined nếu thiếu. */
+  async findOneFromStorage(id: string): Promise<ProductPriceView | undefined> {
     if (this.prisma) {
       const row = await this.prisma.product.findUnique({ where: { id } });
       return row
-        ? { id: row.id, name: row.name, price: row.price, stock: row.stock }
+        ? { id: row.id, name: row.name, price: row.price }
         : undefined;
     }
     const product = this.products.find((p) => p.id === id);
     return product
-      ? { id: product.id, name: product.name, price: product.basePrice, stock: product.stock }
+      ? { id: product.id, name: product.name, price: product.basePrice }
       : undefined;
   }
 
@@ -167,7 +157,6 @@ export class ProductsService implements OnModuleInit {
           description: dto.description ?? null,
           tag: dto.tag ?? null,
           category: dto.category,
-          stock: dto.stock ?? 0,
         },
       });
       return this.toApiProduct(row);
@@ -183,7 +172,6 @@ export class ProductsService implements OnModuleInit {
       description: dto.description ?? '',
       image: dto.image,
       tag: dto.tag ?? null,
-      stock: dto.stock ?? 0,
       sizes: DEFAULT_SIZES.map((s) => ({ ...s })),
       toppings: DEFAULT_TOPPINGS.map((t) => ({ ...t })),
     };
@@ -200,7 +188,6 @@ export class ProductsService implements OnModuleInit {
       ...(dto.description !== undefined && { description: dto.description }),
       ...(dto.image !== undefined && { imageUrl: dto.image }),
       ...(dto.tag !== undefined && { tag: dto.tag }),
-      ...(dto.stock !== undefined && { stock: dto.stock }),
     };
 
     if (this.prisma) {
@@ -232,129 +219,8 @@ export class ProductsService implements OnModuleInit {
       ...(dto.description !== undefined && { description: dto.description }),
       ...(dto.image !== undefined && { image: dto.image }),
       ...(dto.tag !== undefined && { tag: dto.tag }),
-      ...(dto.stock !== undefined && { stock: dto.stock }),
     };
     this.products = this.products.map((p) => (p.id === id ? updated : p));
     return { ...updated, sizes: [...updated.sizes], toppings: [...updated.toppings] };
-  }
-
-  // ==================== Tồn kho (nhánh in-memory) ====================
-
-  /** Trừ tồn kho trong bộ nhớ — chỉ dùng khi không có DB. */
-  private deductStock(productId: string, qty: number): void {
-    const product = this.products.find((item) => item.id === productId);
-    if (!product) {
-      throw new NotFoundException(`Sản phẩm với ID ${productId} không tồn tại`);
-    }
-    if (!Number.isSafeInteger(qty) || qty <= 0) {
-      throw new BadRequestException('Số lượng đặt phải là số nguyên dương');
-    }
-    if (product.stock < qty) {
-      throw new BadRequestException(
-        `Sản phẩm "${product.name}" không đủ số lượng tồn kho (còn ${product.stock}, yêu cầu ${qty})`,
-      );
-    }
-    product.stock -= qty;
-  }
-
-  /** Đặt trước tồn kho, chạy `operation` rồi tự hoàn nếu operation thất bại. */
-  withStockReservation<T>(
-    requests: StockRequest[],
-    operation: () => Promise<T>,
-  ): Promise<T> {
-    return this.withStockTransaction(requests, 'reserve', operation);
-  }
-
-  /** Hoàn trả tồn kho (hủy đơn), chạy `operation` rồi tự trừ lại nếu thất bại. */
-  withStockRestoration<T>(
-    requests: StockRequest[],
-    operation: () => Promise<T>,
-  ): Promise<T> {
-    return this.withStockTransaction(requests, 'restore', operation);
-  }
-
-  /**
-   * Tuần tự hóa thao tác tồn kho bằng promise-chain mutex: các request chồng
-   * nhau xếp hàng đợi, trong thao tác có hoàn tác (compensating rollback).
-   */
-  private withStockTransaction<T>(
-    requests: StockRequest[],
-    operationType: 'reserve' | 'restore',
-    operation: () => Promise<T>,
-  ): Promise<T> {
-    const previous = this.stockQueue;
-    let release!: () => void;
-    this.stockQueue = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    return previous.then(() =>
-      this.applyStockTransaction(requests, operationType, operation).finally(release),
-    );
-  }
-
-  private async applyStockTransaction<T>(
-    requests: StockRequest[],
-    operationType: 'reserve' | 'restore',
-    operation: () => Promise<T>,
-  ): Promise<T> {
-    const quantities = new Map<string, number>();
-    for (const { productId, qty } of requests) {
-      if (!productId || !Number.isSafeInteger(qty) || qty <= 0) {
-        throw new BadRequestException('Sản phẩm và số lượng đặt không hợp lệ');
-      }
-      const totalQty = (quantities.get(productId) ?? 0) + qty;
-      if (!Number.isSafeInteger(totalQty)) {
-        throw new BadRequestException('Tổng số lượng sản phẩm không hợp lệ');
-      }
-      quantities.set(productId, totalQty);
-    }
-
-    // Kiểm tra đủ điều kiện trước khi đụng vào stock.
-    for (const [productId, qty] of quantities) {
-      const product = this.products.find((item) => item.id === productId);
-      if (!product) {
-        throw new NotFoundException(`Sản phẩm với ID ${productId} không tồn tại`);
-      }
-      if (operationType === 'reserve' && product.stock < qty) {
-        throw new BadRequestException(
-          `Sản phẩm "${product.name}" không đủ số lượng tồn kho (còn ${product.stock}, yêu cầu ${qty})`,
-        );
-      }
-      if (operationType === 'restore' && !Number.isSafeInteger(product.stock + qty)) {
-        throw new BadRequestException('Số lượng tồn kho sau khi hoàn không hợp lệ');
-      }
-    }
-
-    const changedProductIds: string[] = [];
-    try {
-      for (const [productId, qty] of quantities) {
-        if (operationType === 'reserve') {
-          this.deductStock(productId, qty);
-        } else {
-          const product = this.products.find((item) => item.id === productId)!;
-          product.stock += qty;
-        }
-        changedProductIds.push(productId);
-      }
-      return await operation();
-    } catch (error) {
-      // Hoàn tác những thay đổi đã thực hiện để stock luôn nhất quán.
-      for (const productId of changedProductIds) {
-        const product = this.products.find((item) => item.id === productId);
-        if (product) {
-          const qty = quantities.get(productId)!;
-          product.stock += operationType === 'reserve' ? qty : -qty;
-        }
-      }
-      throw error;
-    }
-  }
-
-  /** Thiết lập tồn kho trong unit test (nhánh in-memory). */
-  setStockForTest(productId: string, stock: number): void {
-    const product = this.products.find((item) => item.id === productId);
-    if (product) {
-      product.stock = stock;
-    }
   }
 }

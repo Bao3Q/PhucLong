@@ -29,9 +29,4 @@ export class UpdateProductDto {
   @IsOptional()
   @IsString()
   tag?: string;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  stock?: number;
 }

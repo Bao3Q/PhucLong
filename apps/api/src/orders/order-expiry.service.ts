@@ -11,12 +11,13 @@ import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
- * Dọn đơn bỏ quên: tồn kho bị một đơn không bao giờ thanh toán giữ mãi sẽ khiến
- * menu "hết hàng" ảo. Service tự hủy đơn PENDING / PAYMENT_FAILED (phiên SePay đã
- * hết hạn mà khách không thanh toán lại) quá hạn — trừ đơn đang có phiên QR còn
- * hiệu lực —
- * hoàn lại tồn kho (qua luồng CANCELLED chuẩn của OrdersService) và đánh dấu
- * các phiên SePay đang chờ của đơn đó thành EXPIRED.
+ * Dọn đơn bỏ quên: đơn PENDING / PAYMENT_FAILED không bao giờ thanh toán (phiên
+ * SePay đã hết hạn mà khách không thanh toán lại) sẽ bị hủy sau TTL — trừ đơn
+ * đang có phiên QR còn hiệu lực — và các phiên SePay đang chờ của đơn đó được
+ * đánh dấu EXPIRED.
+ *
+ * Không còn phần "hoàn tồn kho sản phẩm": đơn PENDING không giữ chỗ nguyên
+ * liệu/ly, chúng chỉ bị trừ ở bước thanh toán.
  *
  * Chỉ hoạt động khi có database (nhánh in-memory của unit test bỏ qua).
  * Chu kỳ chạy: 60 giây; TTL cấu hình bằng ORDER_PENDING_TTL_MINUTES (mặc định 10).

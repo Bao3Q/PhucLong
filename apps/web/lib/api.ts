@@ -37,7 +37,7 @@ export interface Product {
   description: string;
   image: string;
   tag?: string | null;
-  stock?: number;
+  availability?: { bySize: Record<'S' | 'M' | 'L', number>; cupsUpToFive: number };
   sizes?: ProductOption[];
   toppings?: ProductOption[];
 }

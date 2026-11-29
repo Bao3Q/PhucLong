@@ -62,8 +62,6 @@ model Product {
   imageUrl    String
   description String?
   tag         String?
-  stock       Int     @default(0)
-  version     Int     @default(0)
 
   orderItems  OrderItem[]
   recipeItems RecipeItem[]

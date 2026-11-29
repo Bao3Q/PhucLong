@@ -32,7 +32,7 @@ describe('OrdersService (nhánh in-memory, không cần DB)', () => {
     toppings: ['Shot Espresso thêm'],
   };
 
-  it('tạo đơn với giá tính trên server và trừ tồn kho', async () => {
+  it('tạo đơn với giá tính trên server', async () => {
     // Product 1: Cappuccino Espresso 45000 + size M 5000 + topping 15000 = 65000
     const order = await service.createOrder(user, { items: [item] });
 
@@ -46,27 +46,26 @@ describe('OrdersService (nhánh in-memory, không cần DB)', () => {
       lineTotal: 130000,
       toppings: ['Shot Espresso thêm'],
     });
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(48);
   });
 
   it('giỏ trống → 400', async () => {
     await expect(
       service.createOrder(user, { items: [] }),
     ).rejects.toThrow(BadRequestException);
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(50);
+    expect(await service.findMyOrders(user.id)).toHaveLength(0);
   });
 
-  it('chặn lần dùng voucher thứ hai của cùng tài khoản và hoàn lại tồn kho', async () => {
+  it('chặn lần dùng voucher thứ hai của cùng tài khoản', async () => {
     const dto = { items: [item], voucherCode: 'welcome10' };
     await service.createOrder(user, dto);
 
     await expect(service.createOrder(user, dto)).rejects.toThrow(
       'Bạn đã sử dụng mã "WELCOME10".',
     );
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(48);
+    expect(await service.findMyOrders(user.id)).toHaveLength(1);
   });
 
-  it('topping lạ hoặc trùng → 400, không trừ stock', async () => {
+  it('topping lạ hoặc trùng → 400, không tạo đơn', async () => {
     await expect(
       service.createOrder(user, {
         items: [{ ...item, toppings: ['Trân châu'] }],
@@ -77,7 +76,7 @@ describe('OrdersService (nhánh in-memory, không cần DB)', () => {
         items: [{ ...item, toppings: ['Shot Espresso thêm', 'Shot Espresso thêm'] }],
       }),
     ).rejects.toThrow(BadRequestException);
-    expect((await products.findOneFromStorage('1'))?.stock).toBe(50);
+    expect(await service.findMyOrders(user.id)).toHaveLength(0);
   });
 
   it('sản phẩm không tồn tại → 404', async () => {
@@ -167,16 +166,14 @@ describe('OrdersService (nhánh in-memory, không cần DB)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('hủy đơn hoàn lại tồn kho', async () => {
+    it('hủy đơn chuyển trạng thái CANCELLED', async () => {
       const order = await service.createOrder(user, { items: [item] });
-      expect((await products.findOneFromStorage('1'))?.stock).toBe(48);
       const cancelled = await service.updateOrderStatus(
         user,
         order.id,
         OrderStatus.CANCELLED,
       );
       expect(cancelled.status).toBe(OrderStatus.CANCELLED);
-      expect((await products.findOneFromStorage('1'))?.stock).toBe(50);
     });
 
     it('người lạ không được chuyển trạng thái đơn của người khác', async () => {

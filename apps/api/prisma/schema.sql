@@ -57,8 +57,6 @@ CREATE TABLE "Product" (
     "imageUrl" TEXT NOT NULL,
     "description" TEXT,
     "tag" TEXT,
-    "stock" INTEGER NOT NULL DEFAULT 0,
-    "version" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "Product_pkey" PRIMARY KEY ("id")
 );
@@ -279,20 +277,20 @@ SET "role" = 'ADMIN',
     "passwordHash" = EXCLUDED."passwordHash";
 
 -- Menu 4 món cà phê (khớp SEED_PRODUCTS; API upsert lại khi khởi động)
-INSERT INTO "Product" ("id", "name", "category", "price", "imageUrl", "description", "tag", "stock", "version")
+INSERT INTO "Product" ("id", "name", "category", "price", "imageUrl", "description", "tag")
 VALUES
   ('1', 'Cappuccino Espresso', 'Cà Phê', 45000,
    'https://images.unsplash.com/photo-1572442388796-11668a67e53d?w=500&auto=format&fit=crop&q=60',
-   'Espresso rang đậm phủ lớp bọt sữa nóng mịn mượt chuẩn phong cách Ý.', 'BÁN CHẠY', 50, 0),
+   'Espresso rang đậm phủ lớp bọt sữa nóng mịn mượt chuẩn phong cách Ý.', 'BÁN CHẠY'),
   ('2', 'Bạc Xỉu', 'Cà Phê', 40000,
    'https://lypham.vn/wp-content/uploads/2024/09/cach-lam-bac-xiu-da.jpg?w=500&auto=format&fit=crop&q=60',
-   'Nhiều sữa, ít cà phê — ngọt béo nhẹ nhàng, đậm chất Sài Gòn xưa.', NULL, 40, 0),
+   'Nhiều sữa, ít cà phê — ngọt béo nhẹ nhàng, đậm chất Sài Gòn xưa.', NULL),
   ('3', 'Cà Phê Sữa Đá', 'Cà Phê', 35000,
    'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?w=500&auto=format&fit=crop&q=60',
-   'Hạt Robusta đậm đà rang mộc hòa quyện cùng sữa đặc truyền thống.', NULL, 30, 0),
+   'Hạt Robusta đậm đà rang mộc hòa quyện cùng sữa đặc truyền thống.', NULL),
   ('4', 'Cà Phê Đen', 'Cà Phê', 30000,
    'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTVqi4ea6-SWob0t9eE6zuOSGIf6-ciRZHjw4Bm2BZ-3l8uVsOG9VAXaMk&s=10',
-   'Robusta rang mộc pha phin truyền thống, đậm đà thuần khiết.', NULL, 25, 0)
+   'Robusta rang mộc pha phin truyền thống, đậm đà thuần khiết.', NULL)
 ON CONFLICT ("id") DO NOTHING;
 
 -- Ba nguyên liệu cơ bản

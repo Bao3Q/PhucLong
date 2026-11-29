@@ -1,33 +1,24 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { CartItem } from '@/lib/cart';
-import { cartItemId } from '@/lib/cart';
+import React, { useState } from 'react';
+import { addToCart, cartItemId, remainingProductQuantity, useCart, type CartItem } from '@/lib/cart';
 import { Product, ProductOption } from '@/app/types';
 
 interface ProductModalProps {
-  isOpen: boolean;
   onClose: () => void;
-  product: Product | null;
-  onAddToCart: (item: CartItem) => void;
+  product: Product;
 }
 
-export default function ProductModal({ isOpen, onClose, product, onAddToCart }: ProductModalProps) {
-  const [size, setSize] = useState<'S' | 'M' | 'L'>('S');
+const sizes = ['S', 'M', 'L'] as const;
+
+export default function ProductModal({ onClose, product }: ProductModalProps) {
+  const { cart, setCart } = useCart();
+  const availableQuantity = (size: CartItem['size']) => remainingProductQuantity(cart, product, size);
+  const [size, setSize] = useState(() => sizes.find((option) => availableQuantity(option) > 0) ?? 'S');
   const [selectedToppings, setSelectedToppings] = useState<ProductOption[]>([]);
   const [note, setNote] = useState('');
   const [quantity, setQuantity] = useState(1);
-
-  useEffect(() => {
-    if (product) {
-      setSize('S');
-      setSelectedToppings([]);
-      setNote('');
-      setQuantity(1);
-    }
-  }, [product]);
-
-  if (!isOpen || !product) return null;
+  const maxQuantity = availableQuantity(size);
 
   // Giá hiển thị đọc từ bảng size do API trả về (khớp SIZE_SURCHARGE phía server),
   // có fallback đúng bằng hằng số cũ nếu API không gửi sizes.
@@ -41,7 +32,8 @@ export default function ProductModal({ isOpen, onClose, product, onAddToCart }: 
   const totalPrice = unitPrice * quantity;
 
   const handleConfirm = () => {
-    onAddToCart({
+    if (quantity > maxQuantity) return;
+    const item: CartItem = {
       id: cartItemId(product.id, size, selectedToppings),
       product,
       size,
@@ -49,7 +41,10 @@ export default function ProductModal({ isOpen, onClose, product, onAddToCart }: 
       note,
       quantity,
       totalPrice,
-    });
+    };
+    setCart((current) => quantity <= remainingProductQuantity(current, product, size)
+      ? addToCart(current, item)
+      : current);
     onClose();
   };
 
@@ -82,25 +77,33 @@ export default function ProductModal({ isOpen, onClose, product, onAddToCart }: 
                 Chọn kích cỡ <span className="text-amber-600 font-normal">BẮT BUỘC</span>
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {[
-                  { key: 'S', label: 'S', desc: 'Giá gốc' },
-                  { key: 'M', label: 'M', desc: `+${sizePriceDelta('M').toLocaleString('vi-VN')}đ` },
-                  { key: 'L', label: 'L', desc: `+${sizePriceDelta('L').toLocaleString('vi-VN')}đ` },
-                ].map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setSize(item.key as 'S' | 'M' | 'L')}
-                    className={`p-3 rounded-xl border text-center transition ${
-                      size === item.key 
-                        ? 'border-[#006A32] bg-[#006A32]/5 text-[#006A32] font-bold' 
-                        : 'border-gray-200 hover:border-gray-300 text-gray-700'
-                    }`}
-                  >
-                    <div className="text-sm font-semibold">{item.label}</div>
-                    <div className="text-[10px] text-gray-400 mt-0.5">{item.desc}</div>
-                  </button>
-                ))}
+                {sizes.map((option) => {
+                  const limit = availableQuantity(option);
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      disabled={limit === 0}
+                      aria-pressed={size === option}
+                      onClick={() => {
+                        setSize(option);
+                        setQuantity((current) => Math.min(current, limit));
+                      }}
+                      className={`p-3 rounded-xl border text-center transition ${
+                        limit === 0
+                          ? 'border-gray-200 bg-gray-100 text-gray-500 cursor-not-allowed'
+                          : size === option
+                            ? 'border-[#006A32] bg-[#006A32]/5 text-[#006A32] font-bold'
+                            : 'border-gray-200 hover:border-gray-300 text-gray-700'
+                      }`}
+                    >
+                      <div className="text-sm font-semibold">{option}</div>
+                      <div className="text-[10px] text-gray-500 mt-0.5">
+                        {limit === 0 ? 'Không còn' : option === 'S' ? 'Giá gốc' : `+${sizePriceDelta(option).toLocaleString('vi-VN')}đ`}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -151,14 +154,16 @@ export default function ProductModal({ isOpen, onClose, product, onAddToCart }: 
 
           <div className="pt-4 border-t border-gray-100 flex items-center space-x-4">
             <div className="flex items-center border border-gray-200 rounded-xl px-3 py-2 space-x-3">
-              <button onClick={() => setQuantity(Math.max(1, quantity - 1))} className="text-gray-500 font-bold hover:text-black">-</button>
+              <button type="button" aria-label="Giảm số lượng" disabled={quantity <= 1} onClick={() => setQuantity((current) => Math.max(1, current - 1))} className="text-gray-500 font-bold enabled:hover:text-black disabled:opacity-50">−</button>
               <span className="font-bold text-sm w-4 text-center">{quantity}</span>
-              <button onClick={() => setQuantity(quantity + 1)} className="text-gray-500 font-bold hover:text-black">+</button>
+              <button type="button" aria-label="Tăng số lượng" disabled={quantity >= maxQuantity} onClick={() => setQuantity((current) => Math.min(maxQuantity, current + 1))} className="text-gray-500 font-bold enabled:hover:text-black disabled:opacity-50">+</button>
             </div>
 
-            <button 
+            <button
+              type="button"
               onClick={handleConfirm}
-              className="flex-1 bg-[#006A32] text-white py-3 px-6 rounded-xl font-bold flex justify-between items-center hover:bg-[#005227] transition shadow-lg shadow-[#006A32]/20"
+              disabled={quantity > maxQuantity}
+              className="flex-1 bg-[#006A32] text-white py-3 px-6 rounded-xl font-bold flex justify-between items-center enabled:hover:bg-[#005227] transition shadow-lg shadow-[#006A32]/20 disabled:bg-gray-500 disabled:shadow-none"
             >
               <span>Thêm vào giỏ</span>
               <span>{totalPrice.toLocaleString('vi-VN')}₫</span>

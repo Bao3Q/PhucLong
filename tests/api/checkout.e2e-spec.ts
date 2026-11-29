@@ -60,6 +60,29 @@ describe('API tạo đơn và thanh toán (integration, PostgreSQL thật)', () 
     expect(res.body.map((p: { id: string }) => p.id)).toContain('1');
   });
 
+  it('menu báo số ly pha được và tạo đơn bị từ chối khi thiếu nguyên liệu', async () => {
+    const db = app.get(PrismaService);
+    const coffee = await db.ingredient.findUniqueOrThrow({ where: { name: 'Cà phê' } });
+    try {
+      await db.ingredient.update({ where: { id: coffee.id }, data: { quantity: 45 } });
+      const low = await request(http).get('/products').expect(200);
+      expect(low.body).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: '1', availability: { bySize: { S: 3, M: 2, L: 2 }, cupsUpToFive: 3 },
+        }),
+      ]));
+      const failed = await request(http).post('/orders').set(bearer(tokenA))
+        .send({ items: [{ productId: '1', size: 'S', qty: 4 }] }).expect(400);
+      expect(failed.body.message).toContain('Cà phê');
+
+      await db.ingredient.update({ where: { id: coffee.id }, data: { quantity: 0 } });
+      const soldOut = await request(http).get('/products/1').expect(200);
+      expect(soldOut.body.availability).toEqual({ bySize: { S: 0, M: 0, L: 0 }, cupsUpToFive: 0 });
+    } finally {
+      await db.ingredient.update({ where: { id: coffee.id }, data: { quantity: coffee.quantity } });
+    }
+  });
+
   it('INT-T03 đăng ký trùng email → 409, sai mật khẩu → 401', async () => {
     const email = uniqueEmail('trung');
     await request(http).post('/auth/register').send({ email, password: PASSWORD }).expect(201);
@@ -232,10 +255,9 @@ describe('API tạo đơn và thanh toán (integration, PostgreSQL thật)', () 
       include: { ingredient: true },
     });
     expect(recipes.length).toBeGreaterThan(0);
-    const stock = async () => (await db.product.findUniqueOrThrow({ where: { id: productId } })).stock;
     const points = async () =>
       (await request(http).get('/payments/loyalty').set(bearer(tokenA)).expect(200)).body.loyaltyPoints;
-    const original = { stock: await stock(), cups: await cupsS(), points: await points() };
+    const original = { cups: await cupsS(), points: await points() };
     const order = await createOrder(tokenA);
     await request(http).post('/payments').set(bearer(tokenA))
       .set('Idempotency-Key', `it-refund-${order.id}`)
@@ -253,7 +275,7 @@ describe('API tạo đơn và thanh toán (integration, PostgreSQL thật)', () 
     );
     expect(attempts.filter((response) => response.status === 200)).toHaveLength(1);
     expect(await orderStatus(tokenA, order.id)).toBe('CANCELLED');
-    expect({ stock: await stock(), cups: await cupsS(), points: await points() }).toEqual(original);
+    expect({ cups: await cupsS(), points: await points() }).toEqual(original);
     for (const { ingredient } of recipes) {
       const restored = await db.ingredient.findUniqueOrThrow({ where: { id: ingredient.id } });
       expect(restored.quantity.toString()).toBe(ingredient.quantity.toString());

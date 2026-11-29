@@ -6,6 +6,8 @@ import { setToken } from '@/lib/auth';
 import { CartProvider } from '@/lib/cart';
 
 vi.mock('@/components/SiteHeader', () => ({ default: () => null }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const fetchMock = vi.fn<typeof fetch>();
 let loyaltyPoints: number;
@@ -90,6 +92,74 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  router.push.mockClear();
+  router.replace.mockClear();
+});
+
+it('cập nhật tiền theo số lượng và về menu khi giảm món cuối về 0', async () => {
+  const [item] = JSON.parse(localStorage.getItem('phuclong_cart')!);
+  localStorage.setItem('phuclong_cart', JSON.stringify([{
+    ...item,
+    size: 'M',
+    toppings: [{ name: 'Trân châu', price: 5000 }],
+    totalPrice: 60000,
+  }]));
+  render(<CartProvider><CheckoutPage /></CartProvider>);
+  await screen.findByText('Số điểm hiện có: 3 điểm');
+  expect(router.replace).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: /Tăng số lượng Trà/ }));
+  expect(screen.getByRole('button', { name: /Xác nhận trả 120\.000/ })).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem('phuclong_cart')!)).toEqual([
+    expect.objectContaining({ quantity: 2, totalPrice: 120000 }),
+  ]);
+
+  const decrease = screen.getByRole('button', { name: /Giảm số lượng Trà/ });
+  fireEvent.click(decrease);
+  expect(screen.getByRole('button', { name: /Xác nhận trả 60\.000/ })).toBeTruthy();
+  expect(router.replace).not.toHaveBeenCalled();
+
+  fireEvent.click(decrease);
+  expect(JSON.parse(localStorage.getItem('phuclong_cart')!)).toEqual([]);
+  expect(router.replace).toHaveBeenCalledWith('/');
+});
+
+it('về menu khi mở trang thanh toán với giỏ trống', async () => {
+  localStorage.removeItem('phuclong_cart');
+  render(<CartProvider><CheckoutPage /></CartProvider>);
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+});
+
+it('khóa nút tăng khi giỏ đã đạt giới hạn pha theo size', async () => {
+  const [item] = JSON.parse(localStorage.getItem('phuclong_cart')!);
+  item.product.availability = { bySize: { S: 1, M: 2, L: 0 }, cupsUpToFive: 3 };
+  localStorage.setItem('phuclong_cart', JSON.stringify([item]));
+  render(<CartProvider><CheckoutPage /></CartProvider>);
+  await screen.findByText('Số điểm hiện có: 3 điểm');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: /Tăng số lượng Trà/ }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: /Giảm số lượng Trà/ }).disabled).toBe(false);
+});
+
+it('tiếp tục sang trang xác nhận khi giỏ được dọn trong lúc thanh toán', async () => {
+  const fallback = fetchMock.getMockImplementation()!;
+  let finishPayment!: (response: Response) => void;
+  const payment = new Promise<Response>((resolve) => { finishPayment = resolve; });
+  fetchMock.mockImplementation((url, init) => {
+    if (String(url).endsWith('/orders')) return Promise.resolve(Response.json({ id: 7 }));
+    if (String(url).endsWith('/payments')) return payment;
+    return fallback(url, init);
+  });
+  render(<CartProvider><CheckoutPage /></CartProvider>);
+  await screen.findByText('Số điểm hiện có: 3 điểm');
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Thẻ ngân hàng' }));
+  fireEvent.click(screen.getByRole('button', { name: /Xác nhận trả/ }));
+  await screen.findByRole('heading', { name: 'Đang xử lý thanh toán…' });
+  expect(router.replace).not.toHaveBeenCalled();
+
+  finishPayment(Response.json({ transactionId: 'TXN-7' }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/order-success?orderId=7&transId=TXN-7'));
+  expect(router.replace).not.toHaveBeenCalled();
 });
 
 it('chọn, áp dụng và bỏ voucher từ combobox, chỉ hiển thị các phương thức thanh toán ngân hàng', async () => {

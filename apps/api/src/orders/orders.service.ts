@@ -23,6 +23,7 @@ import {
 import { ProductsService } from '../products/products.service';
 import { PromotionsService, VoucherAlreadyUsedException } from '../promotions/promotions.service';
 import { SIZE_SURCHARGE, TOPPINGS } from '../products/products.data';
+import { inventoryShortage, readInventory } from '../inventory/inventory-availability';
 
 /** Topping hợp lệ — trùng bảng giá trong products.data.ts. */
 const VALID_TOPPINGS = new Set(Object.keys(TOPPINGS));
@@ -246,8 +247,10 @@ export class OrdersService {
       totalAfterVoucher - loyaltyDiscountAmount
     );
 
-    // 4. Tiếp tục giữ tồn kho
-    await this.reserveDatabaseStock(tx, quantities);
+      // 4. Kiểm tra đủ ly và nguyên liệu cho cả đơn.
+      const inventory = await readInventory(tx, [...quantities.keys()]);
+      const shortage = inventoryShortage(inventory, draft.items);
+      if (shortage) throw new BadRequestException(shortage);
       const created = await tx.order.create({
         data: {
           userId: draft.userId,
@@ -302,40 +305,6 @@ export class OrdersService {
     return saved;
   }
 
-  private async reserveDatabaseStock(
-    tx: Prisma.TransactionClient,
-    quantities: Map<string, number>,
-  ): Promise<void> {
-    // Thứ tự khóa nhất quán (sort theo id) tránh deadlock khi giỏ có món ngược nhau.
-    for (const [productId, qty] of [...quantities].sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
-      const product = await tx.product.findUnique({
-        where: { id: productId },
-      });
-      if (!product) {
-        throw new NotFoundException(
-          `Sản phẩm với ID ${productId} không tồn tại`,
-        );
-      }
-      if (product.stock < qty) {
-        throw new BadRequestException(
-          `Sản phẩm "${product.name}" không đủ số lượng tồn kho (còn ${product.stock}, yêu cầu ${qty})`,
-        );
-      }
-      // Optimistic lock trên Product.version: chỉ một request giành được stock.
-      const updated = await tx.product.updateMany({
-        where: { id: productId, version: product.version, stock: { gte: qty } },
-        data: { stock: { decrement: qty }, version: { increment: 1 } },
-      });
-      if (updated.count !== 1) {
-        throw new ConflictException(
-          `Tồn kho sản phẩm "${product.name}" vừa được thay đổi, vui lòng thử lại`,
-        );
-      }
-    }
-  }
-
   private async createInMemoryOrder(draft: NewOrder): Promise<Order> {
     const { discountAmount, appliedVoucher, total } =
       await this.priceWithVoucher(draft);
@@ -364,14 +333,7 @@ export class OrdersService {
       });
     };
 
-    if (!this.productsService) {
-      return createAndSaveOrder();
-    }
-
-    return this.productsService.withStockReservation(
-      draft.items,
-      createAndSaveOrder,
-    );
+    return createAndSaveOrder();
   }
 
   /**
@@ -415,15 +377,6 @@ export class OrdersService {
       order.updatedAt = new Date();
       return this.ordersRepository.saveStatus(order, expectedStatus);
     };
-
-    if (nextStatus === OrderStatus.CANCELLED && this.productsService) {
-      return toOrderResponse(
-        await this.productsService.withStockRestoration(
-          order.items.map(({ productId, qty }) => ({ productId, qty })),
-          saveStatus,
-        ),
-      );
-    }
 
     return toOrderResponse(await saveStatus());
   }
@@ -546,16 +499,6 @@ export class OrdersService {
     assertTransition(current.status as OrderStatus, nextStatus);
 
     if (nextStatus === OrderStatus.CANCELLED) {
-      // Hoàn stock theo thứ tự id đã sort để nhất quán với luồng trừ stock.
-      const quantities = this.aggregateQuantities(current.items);
-      for (const [productId, qty] of [...quantities].sort(([a], [b]) =>
-        a.localeCompare(b),
-      )) {
-        await tx.product.update({
-          where: { id: productId },
-          data: { stock: { increment: qty }, version: { increment: 1 } },
-        });
-      }
       await cancelOrderPayments(tx, current);
     }
 
