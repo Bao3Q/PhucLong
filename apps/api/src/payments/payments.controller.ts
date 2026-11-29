@@ -19,6 +19,7 @@ import { CreateSePayCheckoutDto } from './dto/create-sepay-checkout.dto';
 import { ConfirmRefundDto } from './dto/confirm-refund.dto';
 import { Roles } from '../common/auth/roles.decorator';
 import { RolesGuard } from '../common/auth/roles.guard';
+import { AdjustLoyaltyDto } from './dto/adjust-loyalty.dto';
 import { JwtAuthGuard } from '../common/auth/jwt-auth.guard';
 import type { AuthUser } from '../common/auth/auth-user.interface';
 
@@ -123,11 +124,7 @@ export class PaymentsController {
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
   async adjustLoyalty(
-    @Body() dto: {
-      userId: string;
-      points: number;
-      description: string;
-    }
+    @Body() dto: AdjustLoyaltyDto,
   ) {
     return this.paymentsService.adjustLoyaltyPoints(
       dto.userId,

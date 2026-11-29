@@ -46,7 +46,7 @@ Nguồn: [`docs/diagrams/Task1_3_UseCase.puml`](../diagrams/Task1_3_UseCase.puml
 | E1 | 6 | JWT thiếu, sai hoặc hết hạn | `401 Unauthorized`; web xoá token và chuyển sang trang đăng nhập. |
 | E2 | 6 | Dữ liệu không hợp lệ (giỏ rỗng, `qty < 1`, size sai) | `400 Bad Request` kèm thông báo; không tạo đơn. |
 | E3 | 6 | Sản phẩm không tồn tại | `404 Not Found`. |
-| E4 | 6 | Sản phẩm hết hàng / không đủ tồn kho | `400` “không đủ số lượng tồn kho”; hai người cùng đặt món cuối cùng → một người nhận `409 Conflict` (optimistic lock). |
+| E4 | 6 | Không đủ ly hoặc nguyên liệu | `400` kèm lý do (“Không đủ ly size …” / “Nguyên liệu … không đủ”). Đơn chưa giữ kho; nếu nhiều người cùng đặt phần cuối, chỉ người thanh toán trước thành công, người sau nhận `400` ở bước thanh toán và đơn vẫn `PENDING`. |
 | E5 | 3 | Mã khuyến mãi không tồn tại, hết hạn hoặc chưa đủ giá trị tối thiểu | `400` kèm lý do; khách bỏ mã hoặc nhập mã khác. |
 | E6 | 5 | Mất kết nối / API không phản hồi | Web hiển thị lỗi và nút thử lại; giỏ hàng không bị mất. |
 

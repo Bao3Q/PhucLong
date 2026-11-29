@@ -34,7 +34,7 @@ Sơ đồ use-case của Task 1 (`Task1_2_UseCase`, `Task1_3_UseCase`) cũng n�
 | Lifeline Customer → Next.js UI → NestJS API → Database → Payment Service | Đủ 5 lifeline theo đúng thứ tự |
 | Request/response và thứ tự gọi API | `POST /orders` (201) rồi `POST /payments` (201); mỗi lời gọi có mũi tên trả về |
 | Kiểm tra JWT và validate dữ liệu | `verifyJWT` ở cả hai request; `validate (items)`; khung `break` cho 401 (E1) và 400/404 (E2, E3) |
-| Transaction khi tạo đơn và cập nhật tồn kho | Khung "Transaction tạo đơn + cập nhật tồn kho": `reserveStock` theo optimistic lock, `ROLLBACK` khi hết hàng (E4) |
+| Transaction khi tạo đơn và cập nhật tồn kho | Khung "Transaction - tạo đơn hàng": kiểm tra đủ ly và nguyên liệu, thiếu thì `ROLLBACK` và trả 400 (E4); khung "Transaction - xác nhận thanh toán" mới trừ nguyên liệu và ly |
 | `alt` thanh toán thành công/thất bại | Khung "Transaction thanh toán" có `alt` thành công (PAID, cộng điểm, ghi Payment) và thất bại (ROLLBACK, đơn giữ PENDING) |
 | Idempotency khi client gửi lại yêu cầu | `findPayment (UID, Idempotency-Key)`; gửi lại cùng key trả kết quả cũ (A1), cùng key khác nội dung trả 400 (E4) |
 | Thông báo kết quả cuối cho người dùng | `alt` cuối: "Đặt hàng thành công" hoặc thông báo thất bại kèm nút thử lại |

@@ -39,11 +39,9 @@ class Product {
   - price : int
   - imageUrl : String
   - description : String
-  - stock : int
-  - version : int
+  - tag : String
   --
-  + reserveStock(qty : int)
-  + restoreStock(qty : int)
+  + availability() : ProductAvailability
 }
 class Order {
   - id : int
@@ -171,7 +169,9 @@ note bottom of Payment
   method/status lưu dạng text trong DB.
 end note
 note right of Product
-  version: khoá lạc quan (optimistic lock)
-  khi trừ tồn kho lúc tạo đơn
+  Không lưu tồn kho trên Product: số ly pha được
+  tính từ Cup (ly theo size) và công thức
+  RecipeItem/Ingredient. Kiểm tra đủ khi tạo đơn,
+  chỉ trừ ly và nguyên liệu khi thanh toán.
 end note
 @enduml

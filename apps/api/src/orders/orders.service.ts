@@ -228,17 +228,6 @@ export class OrdersService {
 
       // 1 điểm = 1.000đ
       loyaltyDiscountAmount = pointsToRedeem * 1000;
-
-      // Ghi lịch sử đổi điểm
-      await tx.loyaltyTransaction.create({
-        data: {
-          userId: draft.userId,
-          type: 'REDEEM',
-          points: -pointsToRedeem,
-          balanceAfter,
-          description: 'Đổi điểm giảm giá đơn hàng',
-        },
-      });
     }
 
     // 3. Tính tổng tiền sau cả voucher và điểm
@@ -280,6 +269,19 @@ export class OrdersService {
           },
         },
       });
+      if (pointsToRedeem > 0) {
+        // Ghi lịch sử đổi điểm sau khi có đơn để biết điểm được dùng cho đơn nào.
+        await tx.loyaltyTransaction.create({
+          data: {
+            userId: draft.userId,
+            orderId: created.id,
+            type: 'REDEEM',
+            points: -pointsToRedeem,
+            balanceAfter,
+            description: `Đổi ${pointsToRedeem} điểm giảm giá đơn #${created.id}`,
+          },
+        });
+      }
       if (appliedVoucher) {
         // Lượt dùng voucher chỉ bị trừ khi đơn thực sự được tạo thành công.
         const redemption = await tx.promotion.updateMany({

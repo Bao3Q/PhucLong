@@ -35,7 +35,7 @@ DB --> API: Thông tin sản phẩm
 group TRANSACTION - TẠO ĐƠN HÀNG
     API -> DB: BEGIN TRANSACTION
     API -> DB: Áp dụng voucher, kiểm tra và trừ điểm
-    API -> DB: Kiểm tra và giữ tồn kho sản phẩm
+    API -> DB: Kiểm tra đủ ly và nguyên liệu\n(thiếu → ROLLBACK, 400)
     API -> DB: Tạo đơn hàng PENDING và chi tiết đơn
     API -> DB: COMMIT TRANSACTION
 end
