@@ -494,4 +494,56 @@ describe('API tạo đơn và thanh toán (integration, PostgreSQL thật)', () 
     expect(await cupsS()).toBe(cupsBefore - 1);
     expect(await db.loyaltyTransaction.count({ where: { orderId: order.id, type: 'EARN' } })).toBe(1);
   });
+  it('INT-T19 ADMIN tạo hoặc sửa voucher trùng mã → 409 thay vì lỗi máy chủ', async () => {
+    const stamp = Date.now();
+    const body = {
+      code: `dup-${stamp}`,
+      name: 'Voucher trùng',
+      discountType: 'FIXED',
+      discountValue: 1000,
+      minOrderAmount: 0,
+      startsAt: new Date().toISOString(),
+    };
+    await request(http).post('/promotions').set(bearer(tokenAdmin)).send(body).expect(201);
+    const duplicate = await request(http).post('/promotions').set(bearer(tokenAdmin))
+      .send({ ...body, code: body.code.toUpperCase() }).expect(409);
+    expect(duplicate.body.message).toContain('đã tồn tại');
+
+    const other = await request(http).post('/promotions').set(bearer(tokenAdmin))
+      .send({ ...body, code: `other-${stamp}` }).expect(201);
+    await request(http).patch(`/promotions/${other.body.id}`).set(bearer(tokenAdmin))
+      .send({ code: body.code }).expect(409);
+  });
+
+  it('INT-T20 điều chỉnh điểm: dữ liệu sai kiểu → 400, hợp lệ → ghi ADJUST', async () => {
+    const db = app.get(PrismaService);
+    const token = await registerAndLogin(app, 'adjust');
+    const me = await request(http).get('/payments/loyalty').set(bearer(token)).expect(200);
+    const adjust = (body: object) => request(http).post('/payments/loyalty/admin/adjust')
+      .set(bearer(tokenAdmin)).send(body);
+    await adjust({ userId: me.body.userId, points: 5, description: 123 }).expect(400);
+    await adjust({ userId: me.body.userId, points: '5', description: 'x' }).expect(400);
+    await adjust({ userId: me.body.userId, points: 1.5, description: 'x' }).expect(400);
+    await adjust({ points: 5, description: 'x' }).expect(400);
+    await adjust({ userId: me.body.userId, points: 5, description: 'Tặng điểm' }).expect(201);
+    expect(await db.user.findUnique({ where: { id: me.body.userId } })).toMatchObject({ loyaltyPoints: 5 });
+    expect(await db.loyaltyTransaction.findFirst({ where: { userId: me.body.userId, type: 'ADJUST' } }))
+      .toMatchObject({ points: 5, balanceAfter: 5, description: 'Tặng điểm' });
+  });
+
+  it('INT-T21 đổi điểm khi đặt đơn: giao dịch REDEEM gắn với đơn, hủy đơn hoàn điểm', async () => {
+    const db = app.get(PrismaService);
+    const token = await registerAndLogin(app, 'redeem');
+    const me = await request(http).get('/payments/loyalty').set(bearer(token)).expect(200);
+    await request(http).post('/payments/loyalty/admin/adjust').set(bearer(tokenAdmin))
+      .send({ userId: me.body.userId, points: 8, description: 'Tặng điểm' }).expect(201);
+    const order = await request(http).post('/orders').set(bearer(token))
+      .send({ ...ONE_CAPPUCCINO, loyaltyPointsToRedeem: 5 }).expect(201);
+    expect(order.body.total).toBe(order.body.subtotal - 5000);
+    const redeem = await db.loyaltyTransaction.findFirst({ where: { userId: me.body.userId, type: 'REDEEM' } });
+    expect(redeem).toMatchObject({ orderId: order.body.id, points: -5, balanceAfter: 3 });
+    await request(http).patch(`/orders/${order.body.id}/status`).set(bearer(token))
+      .send({ status: 'CANCELLED' }).expect(200);
+    expect(await db.user.findUnique({ where: { id: me.body.userId } })).toMatchObject({ loyaltyPoints: 8 });
+  });
 });

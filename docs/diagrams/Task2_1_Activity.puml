@@ -1,0 +1,87 @@
+
+@startuml
+title ACTIVITY DIAGRAM - ĐẶT HÀNG VÀ THANH TOÁN
+
+skinparam shadowing false
+
+|Khách hàng|
+start
+:Truy cập website;
+:Chọn sản phẩm và thêm vào giỏ hàng;
+:Tiến hành đặt hàng;
+
+|Hệ thống|
+:Kiểm tra đăng nhập;
+
+if (Đã đăng nhập?) then (Có)
+else (Không)
+  |Khách hàng|
+  :Nhập thông tin đăng nhập;
+  |Hệ thống|
+  :Xác thực tài khoản;
+
+  if (Hợp lệ?) then (Có)
+    :Cấp JWT;
+  else (Không)
+    :Thông báo đăng nhập thất bại;
+    stop
+  endif
+endif
+
+|Khách hàng|
+:Nhập voucher, điểm thưởng (nếu có);
+:Xác nhận đặt hàng;
+
+|Hệ thống|
+:Kiểm tra dữ liệu và tồn kho;
+
+if (Dữ liệu hợp lệ và đủ hàng?) then (Có)
+  :Tạo đơn hàng PENDING;
+  :Giữ tồn kho;
+else (Không)
+  :Thông báo lỗi hoặc hết hàng;
+  stop
+endif
+
+|Khách hàng|
+:Chọn phương thức thanh toán;
+
+|Hệ thống|
+:Khởi tạo thanh toán;
+
+if (Phương thức thanh toán?) then (MoMo / Thẻ)
+  :Xử lý thanh toán;
+else (SePay QR)
+  :Tạo mã QR;
+
+  |Khách hàng|
+  :Quét mã và chuyển khoản;
+
+  |Dịch vụ thanh toán|
+  :Gửi webhook;
+
+  |Hệ thống|
+  :Xác nhận giao dịch;
+endif
+
+if (Thanh toán thành công?) then (Có)
+  |Hệ thống|
+  :Cập nhật đơn hàng PAID;
+  :Trừ nguyên liệu và ly;
+  :Cộng điểm thưởng;
+  :Lưu thông tin thanh toán;
+
+  |Khách hàng|
+  :Nhận thông báo thành công;
+  :Xem thông tin đơn hàng;
+  stop
+else (Không)
+  |Hệ thống|
+  :Thông báo thanh toán thất bại;
+
+  |Khách hàng|
+  :Nhận thông báo thất bại;
+  stop
+endif
+
+@enduml

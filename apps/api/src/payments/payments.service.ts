@@ -336,7 +336,7 @@ export class PaymentsService {
   async adjustLoyaltyPoints(
     userId: string,
     points: number,
-    description: string,
+    description?: string,
   ) {
     if (!Number.isSafeInteger(points) || points === 0) {
       throw new BadRequestException(
@@ -376,7 +376,7 @@ export class PaymentsService {
           type: 'ADJUST',
           points,
           balanceAfter: user.loyaltyPoints,
-          description,
+          description: description?.trim() || 'Nhân viên điều chỉnh điểm',
         },
       });
     });

@@ -1,0 +1,66 @@
+
+@startuml
+title ACTIVITY DIAGRAM - CHI TIẾT XỬ LÝ THANH TOÁN
+
+skinparam shadowing false
+
+|Khách hàng|
+start
+:Chọn phương thức thanh toán;
+:Xác nhận thanh toán;
+
+|Hệ thống|
+:Kiểm tra JWT và quyền sở hữu đơn hàng;
+
+if (Đơn hàng hợp lệ?) then (Có)
+else (Không)
+  :Thông báo đơn hàng không hợp lệ;
+  stop
+endif
+
+if (Phương thức thanh toán?) then (MoMo / Thẻ)
+
+  :Kiểm tra Idempotency-Key;
+
+  if (Yêu cầu hợp lệ?) then (Có)
+    :Xử lý thanh toán mô phỏng;
+  else (Không)
+    :Thông báo yêu cầu không hợp lệ;
+    stop
+  endif
+
+else (SePay QR)
+
+  :Tạo phiên thanh toán;
+  :Hiển thị mã QR;
+
+  |Khách hàng|
+  :Quét mã và chuyển khoản;
+
+  |Dịch vụ thanh toán|
+  :Gửi webhook giao dịch;
+
+  |Hệ thống|
+  :Kiểm tra giao dịch và phiên thanh toán;
+endif
+
+if (Thanh toán thành công?) then (Có)
+  |Hệ thống|
+  :Cập nhật đơn hàng PAID;
+  :Trừ nguyên liệu và ly;
+  :Cộng điểm thưởng;
+  :Lưu thông tin thanh toán;
+
+  |Khách hàng|
+  :Nhận thông báo thành công;
+  stop
+else (Không)
+  |Hệ thống|
+  :Ghi nhận kết quả thất bại;
+
+  |Khách hàng|
+  :Nhận thông báo thất bại;
+  stop
+endif
+
+@enduml

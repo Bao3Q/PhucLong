@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePromotionDto } from './dto/create-promotion.dto';
@@ -206,7 +206,7 @@ export class PromotionsService {
           ? new Date(dto.endsAt)
           : null,
       },
-    });
+    }).catch((error: unknown) => rethrowDuplicateCode(error, code));
   }
 
   // Sửa voucher
@@ -260,6 +260,17 @@ export class PromotionsService {
         startsAt,
         endsAt,
       },
-    });
+    }).catch((error: unknown) => rethrowDuplicateCode(error, dto.code?.trim().toUpperCase()));
   }
+}
+
+/** Mã voucher là unique: báo 409 dễ hiểu thay vì để lỗi Prisma P2002 thành 500. */
+function rethrowDuplicateCode(error: unknown, code?: string): never {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  ) {
+    throw new ConflictException(`Mã voucher "${code ?? ''}" đã tồn tại`);
+  }
+  throw error;
 }
