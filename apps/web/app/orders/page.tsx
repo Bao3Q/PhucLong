@@ -79,16 +79,17 @@ export default function OrderHistoryPage() {
                 onClick={() => router.push(`/orders/${order.id}`)}
                 className="w-full text-left bg-white rounded-2xl border border-stone-200 hover:border-[#006A32]/50 hover:shadow-md transition p-4 flex items-center justify-between gap-4"
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-3">
-                    <span className="font-black text-stone-900 text-lg">{order.code}</span>
-                    <StatusBadge label={info.label} className={info.className} />
-                  </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="break-words text-lg font-black text-stone-900">{order.code}</p>
                   <p className="text-xs text-stone-500">
                     {formatDateTime(order.createdAt)} · {order.itemCount} món
                   </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-xs text-stone-600">Trạng thái đơn:</span>
+                    <StatusBadge {...info} />
+                  </div>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <p className="font-extrabold text-[#006A32]">{formatVnd(order.total)}</p>
                   <p className="text-xs text-stone-400">Xem chi tiết →</p>
                 </div>

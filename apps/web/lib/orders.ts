@@ -34,6 +34,12 @@ export function statusInfo(status: string) {
   );
 }
 
+export type PaidOrderStatus = Extract<OrderStatus, 'PAID' | 'PREPARING' | 'READY' | 'COMPLETED'>;
+
+export function isPaidOrderStatus(status: string | undefined): status is PaidOrderStatus {
+  return status === 'PAID' || status === 'PREPARING' || status === 'READY' || status === 'COMPLETED';
+}
+
 export function formatVnd(amount: number): string {
   return `${amount.toLocaleString('vi-VN')}đ`;
 }

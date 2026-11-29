@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { StatusBadge } from '@/components/OrderHeader';
 import SiteHeader from '@/components/SiteHeader';
 import {
   createSePayCheckout,
@@ -10,12 +11,12 @@ import {
   type ApiResult,
   type SePayCheckout,
 } from '@/lib/api';
-import { formatVnd } from '@/lib/orders';
+import { formatVnd, isPaidOrderStatus, statusInfo, type PaidOrderStatus } from '@/lib/orders';
 
 /** Hỏi lại trạng thái đơn mỗi 3 giây trong lúc chờ chuyển khoản. */
 const POLL_EVERY_TICKS = 3;
 
-type Phase = 'loading' | 'waiting' | 'expired' | 'paid' | 'error';
+type Phase = 'loading' | 'waiting' | 'expired' | 'error' | PaidOrderStatus;
 
 function formatCountdown(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -63,8 +64,8 @@ function SePayPaymentContent() {
     async function checkPayment(secondsRemaining: number): Promise<boolean> {
       const latest = await fetchOrder(id);
       if (cancelled) return false;
-      if (latest.ok && latest.data.status === 'PAID') {
-        setPhase('paid');
+      if (latest.ok && isPaidOrderStatus(latest.data.status)) {
+        setPhase(latest.data.status);
         return false;
       }
       if (secondsRemaining !== 0) return true;
@@ -104,8 +105,8 @@ function SePayPaymentContent() {
       const order = await fetchOrder(id);
       if (cancelled) return;
       if (!order.ok) return fail(order);
-      if (order.data.status === 'PAID') {
-        setPhase('paid');
+      if (isPaidOrderStatus(order.data.status)) {
+        setPhase(order.data.status);
         return;
       }
 
@@ -158,7 +159,7 @@ function SePayPaymentContent() {
         <p className="text-sm text-red-700">Mã đơn hàng không hợp lệ.</p>
       </div>
     );
-  } else if (phase === 'paid') {
+  } else if (isPaidOrderStatus(phase)) {
     content = (
       <div className={card}>
         <div className="w-16 h-16 mx-auto bg-emerald-50 text-[#006A32] rounded-full flex items-center justify-center text-3xl">
@@ -166,6 +167,10 @@ function SePayPaymentContent() {
         </div>
         <h1 className="text-xl font-bold">Thanh toán thành công</h1>
         <p className="text-xs text-gray-500">SePay đã xác nhận giao dịch cho đơn hàng #{id}.</p>
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200/60 bg-stone-50 p-4 text-left text-xs">
+          <span className="text-stone-600">Trạng thái đơn:</span>
+          <StatusBadge {...statusInfo(phase)} />
+        </div>
         <button onClick={() => router.push(`/orders/${id}`)} className={primaryBtn}>
           Xem đơn hàng
         </button>
