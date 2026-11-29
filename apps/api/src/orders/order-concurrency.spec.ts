@@ -9,7 +9,6 @@ import { OrderStatus } from './entities/order.entity';
 import type { AuthUser } from '../common/auth/auth-user.interface';
 
 const customer: AuthUser = { id: 'u1', role: 'CUSTOMER' };
-const other: AuthUser = { id: 'u2', role: 'CUSTOMER' };
 
 const item = { productId: '1', size: OrderSize.S, qty: 1 };
 
