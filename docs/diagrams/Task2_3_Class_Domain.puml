@@ -1,0 +1,158 @@
+@startuml PhucLong_Domain_Class_Diagram_7_Classes
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide circle
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PAYMENT_FAILED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum ProductSize {
+  S
+  M
+  L
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum LoyaltyTransactionType {
+  EARN
+  REDEEM
+  ADJUST
+  EXPIRE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  EXPIRED
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+class User {
+  &#43; id: String
+  &#43; email: String
+  &#43; passwordHash: String
+  &#43; role: UserRole
+  &#43; loyaltyPoints: Int
+  &#43; createdAt: DateTime
+}
+
+class Product {
+  &#43; id: String
+  &#43; name: String
+  &#43; category: String
+  &#43; price: Int
+  &#43; imageUrl: String
+  &#43; description: String
+  &#43; tag: String
+}
+
+class Promotion {
+  &#43; id: Int
+  &#43; code: String
+  &#43; name: String
+  &#43; description: String
+  &#43; discountType: DiscountType
+  &#43; discountValue: Int
+  &#43; maxDiscountAmount: Int
+  &#43; minOrderAmount: Int
+  &#43; usageLimit: Int
+  &#43; usedCount: Int
+  &#43; isActive: Boolean
+  &#43; startsAt: DateTime
+  &#43; endsAt: DateTime
+  &#43; createdAt: DateTime
+  &#43; updatedAt: DateTime
+}
+
+class Order {
+  &#43; id: Int
+  &#43; userId: String
+  &#43; status: OrderStatus
+  &#43; subtotal: Int
+  &#43; discountAmount: Int
+  &#43; voucherCode: String
+  &#43; voucherDiscountAmount: Int
+  &#43; loyaltyDiscountAmount: Int
+  &#43; loyaltyPointsRedeemed: Int
+  &#43; total: Int
+  &#43; createdAt: DateTime
+  &#43; updatedAt: DateTime
+}
+
+class OrderItem {
+  &#43; id: Int
+  &#43; orderId: Int
+  &#43; productId: String
+  &#43; productName: String
+  &#43; size: ProductSize
+  &#43; toppings: String[]
+  &#43; note: String
+  &#43; qty: Int
+  &#43; unitPrice: Int
+  &#43; lineTotal: Int
+}
+
+class Payment {
+  &#43; id: Int
+  &#43; userId: String
+  &#43; orderId: Int
+  &#43; method: String
+  &#43; idempotencyKey: String
+  &#43; result: Json
+  &#43; amount: Int
+  &#43; status: PaymentStatus
+  &#43; expiresAt: DateTime
+  &#43; paidAt: DateTime
+  &#43; createdAt: DateTime
+}
+
+class LoyaltyTransaction {
+  &#43; id: Int
+  &#43; userId: String
+  &#43; orderId: Int
+  &#43; type: LoyaltyTransactionType
+  &#43; points: Int
+  &#43; balanceAfter: Int
+  &#43; description: String
+  &#43; createdAt: DateTime
+}
+
+' Quan hệ & Multiplicity
+User "1" --> "0..*" Order : places >
+User "1" --> "0..*" Payment : makes >
+User "1" --> "0..*" LoyaltyTransaction : owns >
+
+Order "1" *-- "1..*" OrderItem : contains >
+Order "1" --> "0..*" Payment : paid via >
+Order "0..*" --> "0..1" Promotion : applies >
+Order "1" --> "0..*" LoyaltyTransaction : triggers >
+
+OrderItem "0..*" --> "1" Product : references >
+
+' Nối tường minh thuộc tính -> Enum
+User ..> UserRole
+Order ..> OrderStatus
+OrderItem ..> ProductSize
+Payment ..> PaymentStatus
+Promotion ..> DiscountType
+LoyaltyTransaction ..> LoyaltyTransactionType
+
+@enduml
