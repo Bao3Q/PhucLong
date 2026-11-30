@@ -53,9 +53,25 @@ describe('ProductsService', () => {
       ]) },
     } as unknown as PrismaService;
     const [limited, soldOut, withoutRecipe] = await new ProductsService(prisma).findAll();
-    expect(limited.availability).toEqual({ bySize: { S: 3, M: 3, L: 0 }, cupsUpToFive: 4 });
-    expect(soldOut.availability).toEqual({ bySize: { S: 0, M: 0, L: 0 }, cupsUpToFive: 0 });
-    expect(withoutRecipe.availability).toEqual({ bySize: { S: 3, M: 3, L: 0 }, cupsUpToFive: 5 });
+    expect(limited.availability).toEqual({ bySize: { S: 3, M: 3, L: 0 }, cupsAvailable: 4 });
+    expect(soldOut.availability).toEqual({ bySize: { S: 0, M: 0, L: 0 }, cupsAvailable: 0 });
+    expect(withoutRecipe.availability).toEqual({ bySize: { S: 3, M: 3, L: 0 }, cupsAvailable: 6 });
+  });
+
+  it('không còn giới hạn 5 ly: trả đúng số ly tồn kho cho phép', async () => {
+    const prisma = {
+      product: { findMany: jest.fn().mockResolvedValue([{ id: '1' }]) },
+      cup: { findMany: jest.fn().mockResolvedValue([{ size: 'S', quantity: 100 }]) },
+      recipeItem: { findMany: jest.fn().mockResolvedValue([
+        {
+          productId: '1', size: 'S', ingredientId: 1,
+          amount: new Prisma.Decimal('0.10'),
+          ingredient: { name: 'Trà', quantity: new Prisma.Decimal('0.90') },
+        },
+      ]) },
+    } as unknown as PrismaService;
+    const [product] = await new ProductsService(prisma).findAll();
+    expect(product.availability).toEqual({ bySize: { S: 9, M: 0, L: 0 }, cupsAvailable: 9 });
   });
 
   it('should return a specific product by ID (id dạng string khớp DB)', async () => {

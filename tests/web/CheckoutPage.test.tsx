@@ -132,7 +132,7 @@ it('về menu khi mở trang thanh toán với giỏ trống', async () => {
 
 it('khóa nút tăng khi giỏ đã đạt giới hạn pha theo size', async () => {
   const [item] = JSON.parse(localStorage.getItem('phuclong_cart')!);
-  item.product.availability = { bySize: { S: 1, M: 2, L: 0 }, cupsUpToFive: 3 };
+  item.product.availability = { bySize: { S: 1, M: 2, L: 0 }, cupsAvailable: 3 };
   localStorage.setItem('phuclong_cart', JSON.stringify([item]));
   render(<CartProvider><CheckoutPage /></CartProvider>);
   await screen.findByText('Số điểm hiện có: 3 điểm');

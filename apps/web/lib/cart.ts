@@ -145,7 +145,7 @@ export const cartTotal = (cart: CartItem[]) =>
   cart.reduce((sum, item) => sum + item.totalPrice, 0);
 
 export function remainingProductQuantity(cart: CartItem[], product: Product, size: CartItem['size']): number {
-  let productLimit = product.availability?.cupsUpToFive ?? Infinity;
+  let productLimit = product.availability?.cupsAvailable ?? Infinity;
   const available = product.availability;
   let sizeLimit = available?.bySize[size] ?? Infinity;
   for (const item of cart) {

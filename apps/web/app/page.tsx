@@ -133,7 +133,7 @@ export default function Home() {
             {!loading && !error && products.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {products.map((item) => {
-                  const remaining = item.availability?.cupsUpToFive;
+                  const remaining = item.availability?.cupsAvailable;
                   const soldOut = remaining !== undefined && remaining <= 0;
                   const lowStock = remaining !== undefined && remaining > 0 && remaining < 5;
                   return (

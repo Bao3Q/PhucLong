@@ -68,7 +68,7 @@ describe('API tạo đơn và thanh toán (integration, PostgreSQL thật)', () 
       const low = await request(http).get('/products').expect(200);
       expect(low.body).toEqual(expect.arrayContaining([
         expect.objectContaining({
-          id: '1', availability: { bySize: { S: 3, M: 2, L: 2 }, cupsUpToFive: 3 },
+          id: '1', availability: { bySize: { S: 3, M: 2, L: 2 }, cupsAvailable: 3 },
         }),
       ]));
       const failed = await request(http).post('/orders').set(bearer(tokenA))
@@ -77,7 +77,7 @@ describe('API tạo đơn và thanh toán (integration, PostgreSQL thật)', () 
 
       await db.ingredient.update({ where: { id: coffee.id }, data: { quantity: 0 } });
       const soldOut = await request(http).get('/products/1').expect(200);
-      expect(soldOut.body.availability).toEqual({ bySize: { S: 0, M: 0, L: 0 }, cupsUpToFive: 0 });
+      expect(soldOut.body.availability).toEqual({ bySize: { S: 0, M: 0, L: 0 }, cupsAvailable: 0 });
     } finally {
       await db.ingredient.update({ where: { id: coffee.id }, data: { quantity: coffee.quantity } });
     }

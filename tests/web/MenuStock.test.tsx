@@ -14,9 +14,9 @@ afterEach(() => {
 it('làm xám món hết, cảnh báo dưới 5 ly và giới hạn số lượng theo size', async () => {
   const product = { basePrice: 45000, description: '', image: '/coffee.jpg' };
   vi.stubGlobal('fetch', vi.fn(async () => Response.json([
-    { ...product, id: '1', name: 'Cà phê hết', availability: { bySize: { S: 0, M: 0, L: 0 }, cupsUpToFive: 0 } },
-    { ...product, id: '2', name: 'Trà còn ít', availability: { bySize: { S: 0, M: 1, L: 2 }, cupsUpToFive: 3 } },
-    { ...product, id: '3', name: 'Trà còn đủ', availability: { bySize: { S: 5, M: 5, L: 5 }, cupsUpToFive: 5 } },
+    { ...product, id: '1', name: 'Cà phê hết', availability: { bySize: { S: 0, M: 0, L: 0 }, cupsAvailable: 0 } },
+    { ...product, id: '2', name: 'Trà còn ít', availability: { bySize: { S: 0, M: 1, L: 2 }, cupsAvailable: 3 } },
+    { ...product, id: '3', name: 'Trà còn đủ', availability: { bySize: { S: 5, M: 5, L: 5 }, cupsAvailable: 15 } },
   ])));
   render(<CartProvider><Home /></CartProvider>);
 
